@@ -55,7 +55,7 @@ Example response shape:
 
 ## 3. Create SMTP relay
 
-AIDesk uses an internal SMTP relay endpoint to send:
+The OTP service uses the SMTP relay to deliver messages for these events.
 
 - OTP email,
 - create success email,
@@ -93,38 +93,20 @@ Use JavaScript nodes for:
 
 - merging state,
 - validating dates,
-- generating OTP,
-- verifying OTP,
+- retaining the case ID and change list when a Modify follow-up supplies only an email,
+- interpreting the OTP service response,
 - preparing JSON-safe payloads.
 
 Use HTTP nodes for:
 
-- Google Apps Script,
-- SMTP relay.
+- ticket searches through Google Apps Script,
+- issuing and verifying OTP requests through the OTP service.
 
 ## 5. Add OTP control
 
-Recommended OTP state:
+For each create or modify operation, send the chat session, operation and collected draft to the OTP service. The service retains the draft and delivers the generated code by email. Flowise keeps the returned request ID and status in flow state. The sample shows the issue request for a ticket update. [Example request](../samples/otp-payload.example.json)
 
-```text
-otp_status
-otp_code
-otp_email
-otp_attempts
-otp_verified
-otp_expires_at
-otp_scope
-otp_last_entered
-otp_status_message
-```
-
-Recommended rules:
-
-- OTP expires after 5 minutes.
-- Wrong attempts increment counter.
-- Lock after 3 wrong attempts.
-- Clear OTP code after successful verification.
-- Track scope: create or modify.
+When the engineer replies with the code, send the session, request ID and submitted code to the verification service. The service enforces the five-minute expiry and attempt limit and submits the associated draft to Apps Script on successful verification. Flowise checks the returned request ID, completion status and case ID before reporting success. If the write outcome is uncertain, check the ticket before trying again.
 
 ## 6. Deploy
 
@@ -150,5 +132,5 @@ Minimum test set:
 - OTP expired.
 - Search by case ID.
 - Search by site/system/PIC.
-- Modify ticket with valid case ID.
+- Modify a test ticket by sending its case ID and site change first, then supplying only the engineer email. Verify the OTP request uses the same case and change. After verification, check that the previous row is marked `current = no` and the updated row is marked `current = yes`.
 - Modify ticket with missing case ID.

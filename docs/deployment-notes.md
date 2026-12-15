@@ -15,6 +15,7 @@ The production deployment uses:
 - VPS hosting
 - Docker / Docker Compose
 - Flowise Agent Flow
+- OTP service for email verification and confirmed ticket writes
 - Nginx reverse proxy
 - HTTPS public access
 - SMTP relay service
@@ -23,31 +24,17 @@ The production deployment uses:
 
 ## Example deployment layout
 
-```text
-Internet
-  ↓
-Domain: www.aidesk.rest
-  ↓
-Nginx reverse proxy
-  ↓
-Flowise container
-  ↓
-Agent Flow
-  ↓
-Google Apps Script / SMTP relay / OpenAI API
-```
+Nginx serves the chat interface over HTTPS. Flowise calls OpenAI for language tasks, calls Google Apps Script to search tickets, and sends create or modify drafts to the OTP service. The service uses the SMTP relay for email and submits a draft to Apps Script after verification.
 
 ## Example Docker Compose
 
 See [`../docker-compose.example.yml`](../docker-compose.example.yml).
 
-The provided compose file is a safe example only. It is not a production backup.
+The Compose example illustrates the Flowise and SMTP relay containers. Running the full ticket workflow also requires the OTP service, its private configuration, and the Apps Script ticket API.
 
 ## Environment variables
 
-See [`../.env.example`](../.env.example).
-
-Production `.env` files must never be committed to GitHub.
+The example Compose file names the environment variables for Flowise and SMTP. Supply their values through private deployment configuration.
 
 ## Notes
 

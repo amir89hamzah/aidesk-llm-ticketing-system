@@ -37,7 +37,7 @@ The main goal is not to build a generic chatbot. The goal is to build a controll
 - OTP generation with expiry
 - OTP verification with attempt limit and lockout handling
 - Create ticket workflow
-- Modify/update ticket workflow
+- Multi-turn ticket updates that retain the case ID and requested changes when the engineer supplies an email in a later message
 - Search existing tickets from the latest/current ticket records
 - Email notification through SMTP relay
 - Google Sheets storage through Google Apps Script
@@ -74,36 +74,17 @@ CASE-YYYYMMDD-###
 ## High-level architecture
 
 ```mermaid
-flowchart LR
-    U[User / Engineer] --> FE[AIDesk Chat UI<br/>www.aidesk.rest]
-    FE --> F[Flowise Agent Flow]
-
-    F --> R[LLM Router<br/>OpenAI GPT-4o]
-    R --> G[General Help]
-    R --> C[Create Ticket]
-    R --> M[Modify / Update Ticket]
-    R --> S[Search Ticket]
-    R --> O[OTP Verification]
-
-    C --> CE[Create Extractor<br/>GPT-4o mini]
-    CE --> CV[Create Validator]
-    CV --> OTP[Generate OTP<br/>5 min expiry]
-    OTP --> SMTP[SMTP Relay]
-    SMTP --> E[Engineer Email]
-
-    O --> OV[Verify OTP<br/>attempt limit + expiry]
-    OV -->|Create scope| GC[Google Apps Script<br/>Create Ticket]
-    OV -->|Modify scope| GM[Google Apps Script<br/>Modify Ticket]
-
-    S --> GS[Google Apps Script<br/>Search Current Tickets]
-    GS --> SR[Search Responder<br/>GPT-4o]
-
-    GC --> SHEET[(Google Sheets<br/>Ticket Store)]
-    GM --> SHEET
-    GS --> SHEET
-
-    F --> NGINX[Nginx Reverse Proxy + HTTPS]
-    F --> DOCKER[Docker / VPS Deployment]
+flowchart TD
+    User["Engineer"] --> Chat["AIDesk chat"]
+    Chat --> Flow["Flowise Agent Flow"]
+    Flow -->|"Create or modify"| Draft["Extract, merge and validate draft"]
+    Draft -->|"Start request"| OTP["OTP service"]
+    OTP -->|"Send code"| Mail["SMTP relay"]
+    Mail --> Inbox["Engineer email"]
+    Flow -->|"Verify reply for pending request"| OTP
+    OTP -->|"Write verified draft"| API["Google Apps Script"]
+    Flow -->|"Search current tickets"| API
+    API --> Sheet[("Google Sheets")]
 ```
 
 See [`docs/architecture.md`](docs/architecture.md) for a more detailed breakdown.
@@ -125,7 +106,7 @@ See [`docs/architecture.md`](docs/architecture.md) for a more detailed breakdown
 | Reverse proxy | Nginx |
 | Public access | HTTPS domain |
 | Data format | JSON |
-| Verification | Email OTP |
+| Verification | Dedicated OTP service with email delivery |
 
 ---
 
@@ -133,7 +114,7 @@ See [`docs/architecture.md`](docs/architecture.md) for a more detailed breakdown
 
 ![Flowise canvas overview](assets/screenshots/flowise-canvas-overview.png)
 
-The full exported Flowise JSON is included in redacted form:
+The screenshot shows an earlier canvas. The public export and node inventory below reflect the OTP service and the updated Modify extractor. Credentials, recipients and service endpoints use placeholders.
 
 - [`flowise/exported-flow-redacted.json`](flowise/exported-flow-redacted.json)
 - [`flowise/node-labels.csv`](flowise/node-labels.csv)
@@ -196,10 +177,14 @@ Search a ticket:
 Search ticket CASE-20260110-001
 ```
 
-Modify a ticket:
+Modify a ticket in two messages. The engineer supplies the email after the chatbot asks for it.
 
 ```text
-Modify CASE-20260110-001, append action_description: Checked power supply and restarted HMI.
+Modify ticket CASE-20260110-001. Change site from Test Bench A to Test Bench B.
+```
+
+```text
+engineer@example.com
 ```
 
 Verify OTP:
@@ -224,7 +209,7 @@ The first LLM classifies the user message into one of the supported routes:
 
 ### 2. State-based workflow
 
-Flowise runtime state is used to carry ticket fields, OTP status, OTP expiry, temporary draft values, and modification scope across turns.
+Flowise carries the ticket draft, operation, OTP request ID and status across turns. For Modify, `LLM_3` extracts fields present in the current message. `JS_AllInOne_Draft3` merges them with the saved case ID, email and changes.
 
 ### 3. Controlled actions
 
@@ -236,12 +221,7 @@ The search flow retrieves current ticket rows and uses an LLM responder to summa
 
 ### 5. Email OTP
 
-OTP is generated inside the workflow, sent through an SMTP relay, and verified with:
-
-- expiry check,
-- attempt count,
-- lockout after repeated failures,
-- scope handling for create vs modify.
+The OTP service generates a six-digit code, emails it through the SMTP relay and returns a request ID to Flowise. When the engineer replies, Flowise sends the submitted code and request ID to the service. The service checks expiry and attempts, then commits the associated draft through Google Apps Script. Flowise reports success when the service confirms completion for that request.
 
 ---
 

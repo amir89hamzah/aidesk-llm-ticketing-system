@@ -1,6 +1,6 @@
 # Architecture
 
-AIDesk is built as a Flowise Agent Flow that orchestrates LLM decisions, JavaScript transformation nodes, HTTP calls, OTP verification, SMTP email delivery, and Google Sheets storage.
+AIDesk uses a Flowise Agent Flow for conversation and draft management. A separate OTP service handles verification and submits confirmed ticket writes to Google Apps Script.
 
 ## Components
 
@@ -11,7 +11,8 @@ AIDesk is built as a Flowise Agent Flow that orchestrates LLM decisions, JavaScr
 | Flowise Agent Flow | Main workflow engine |
 | OpenAI GPT-4o | Router, search responder, help assistant |
 | OpenAI GPT-4o mini | Field extraction and validation tasks |
-| Google Apps Script | API layer between Flowise and Google Sheets |
+| OTP service | Generates and checks emailed codes, tracks pending requests, and submits verified ticket writes |
+| Google Apps Script | Reads current tickets for Flowise search and writes verified drafts from the OTP service |
 | Google Sheets | Ticket storage |
 | SMTP relay | Sends OTP and notification emails |
 | VPS | Hosting environment |
@@ -34,14 +35,11 @@ AIDesk begins by routing user input into one of these intents:
 1. User sends message to AIDesk.
 2. LLM router classifies the message.
 3. Flowise condition router sends the message to the relevant branch.
-4. Create/modify branches extract structured data from natural language.
-5. Required fields are checked.
-6. OTP is generated and sent by SMTP relay.
-7. User replies with OTP.
-8. OTP is verified.
-9. Create or modify action is committed through Google Apps Script.
-10. Ticket is stored or updated in Google Sheets.
-11. User receives success/error message.
+4. The create and modify branches merge fields from each message into the saved draft. On Modify, a follow-up containing only an email can complete a draft that already has a Case ID and changes.
+5. Once the draft is ready, Flowise sends it to the OTP service. The service checks the recipient, issues a request ID, and delivers a code through the SMTP relay.
+6. The user replies with the code. Flowise forwards it with the request ID and chat session to the OTP service.
+7. The service checks the pending request, verifies the code, and submits the saved draft to Google Apps Script for writing to Google Sheets.
+8. Flowise reports the result. A confirmed Modify write creates a new current revision under the same Case ID.
 
 ## Design principle
 

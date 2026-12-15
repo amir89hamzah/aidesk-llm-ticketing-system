@@ -28,13 +28,9 @@ The exported Flowise JSON has been sanitized to remove:
 
 ## OTP safety
 
-The OTP workflow includes:
+The service generates and emails a six-digit OTP for a specific draft and chat session. Its issue response carries a request ID and status. The generated code stays out of the issue response and Flowise draft state. The engineer’s submitted code still passes through the chat during verification.
 
-- 6-digit OTP generation,
-- 5-minute expiry,
-- attempt counter,
-- lockout after repeated failure,
-- clearing OTP after successful verification.
+The service checks expiry and attempts before submitting the associated ticket write. Flowise reports success on a completed response for the matching request and case.
 
 ## Public demo caution
 
@@ -44,7 +40,6 @@ The public demo domain may be accessible. Avoid putting any confidential data in
 
 - Add authentication for admin access.
 - Add rate limiting for OTP requests.
-- Store OTP hashes instead of plain OTP where possible.
 - Move audit log to a database.
 - Restrict SMTP relay access to internal network/container network.
 - Add monitoring for failed OTP attempts.

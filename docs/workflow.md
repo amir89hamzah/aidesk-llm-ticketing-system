@@ -28,12 +28,9 @@ High-level steps:
 5. Date normalization/validation runs.
 6. `LLM_Checker2` checks required fields.
 7. If fields are missing, AIDesk asks for the missing fields.
-8. If all fields are present, OTP is generated.
-9. OTP is sent through SMTP relay.
-10. User replies with OTP.
-11. OTP is verified.
-12. Ticket is committed through Google Apps Script.
-13. Success message is returned.
+8. Flowise submits the completed draft to the OTP service, which checks the recipient and emails a code through the SMTP relay.
+9. The user replies in the same chat. Flowise forwards the reply for verification.
+10. After verifying the code, the service submits the saved draft to Google Apps Script. Flowise reports success when the service confirms the write.
 
 Required fields:
 
@@ -56,14 +53,13 @@ High-level steps:
 
 1. User asks to modify/update an existing `case_id`.
 2. Router detects `edit`.
-3. `LLM_3` extracts the case ID, engineer email, and requested changes.
-4. JavaScript nodes normalize and validate the modification draft.
-5. `LLM_Checker3` checks if the request is ready for OTP.
-6. OTP is generated and sent.
-7. User replies with OTP.
-8. OTP is verified.
-9. Modify/update action is committed through Google Apps Script.
-10. Success or error is returned.
+3. `LLM_3` extracts the case ID, engineer email, and changes supplied in the current message.
+4. `JS_AllInOne_Draft3` merges those values with the saved draft and sets its readiness flag. `JS_NVDates_Modify` normalizes dates.
+5. `LLM_Checker3` summarizes the draft. `OTP_Router_3` uses the readiness value from JavaScript to route the request.
+6. Once the draft is ready, Flowise sends it to the OTP service. The user receives a code by email and replies in the same chat.
+7. After verification, the service submits the change to Google Apps Script. The previous row becomes `current = no`, and the new revision carries the same Case ID with `current = yes`.
+
+For example, a user can send `Modify ticket CASE-20260110-001. Change site to Test Bench B.` and then reply with just their engineer email. The draft retains the Case ID and the requested site change across those messages.
 
 Allowed modification fields:
 
@@ -104,12 +100,10 @@ Protect create/modify actions from accidental or unauthorized commits.
 
 Behavior:
 
-- OTP is 6 digits.
-- OTP has expiry time.
-- OTP status can be `sent`, `verified`, `expired`, or `locked`.
-- Incorrect attempts are counted.
-- Too many failed attempts locks the OTP flow.
-- After successful OTP verification, create/modify commit is allowed depending on OTP scope.
+- The service generates a six-digit code valid for five minutes and sends it to the eligible recipient.
+- Flowise tracks the service request ID, scope, and status. When the user enters the code, Flowise forwards it in the context of the pending request and chat session.
+- The service enforces expiry and locks the request after three incorrect attempts. A successful verification authorizes one write for the saved draft.
+- The chat shows success only when the service returns a completed result for that request. If the write outcome is uncertain, it is reported separately.
 
 OTP scopes:
 
